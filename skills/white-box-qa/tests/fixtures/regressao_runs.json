@@ -1,0 +1,45 @@
+{
+  "_origem": "4 execuções reais 2026-07-21/22; valores de segredo removidos",
+  "polux_file_no_evidence_dir": {
+    "id": "WBQA-002",
+    "severity": "high",
+    "file": "evidence/20260721-135111/exec_log.jsonl",
+    "line": 1,
+    "evidence": "npm audit reportou 45 vulnerabilidades"
+  },
+  "front_adm_evidencia_fabricada": {
+    "id": "WBQA-007",
+    "severity": "medium",
+    "file": "package.json",
+    "line": 79,
+    "evidence": "\"build\": \"cross-env DISABLE_ESLINT_PLUGIN=true react-app-rewired build\","
+  },
+  "front_cand_refutado_aberto": {
+    "id": "WBQA-005",
+    "severity": "medium",
+    "status": "open",
+    "file": "package.json",
+    "line": 51,
+    "evidence": "line 51: \"react\": \"18.2.0\",",
+    "refutation": {
+      "verdict": "refuted",
+      "by": "wbqa-refuter",
+      "argument": "Bitbucket, Dockerfile, README e script install:legacy declaram --legacy-peer-deps"
+    }
+  },
+  "polux_gate_sem_calibragem": {
+    "f2_gate": "APPROVED",
+    "repo_kind": "",
+    "server_side_authz": "",
+    "has_unit_tests": ""
+  },
+  "polux_auditor_sem_prova": {
+    "phase": "F4",
+    "command": "security-auditor",
+    "dispatch": "agent",
+    "status": "executed",
+    "exit_code": 0,
+    "started_at": "2026-07-21T15:35:00Z",
+    "finished_at": "2026-07-21T15:38:00Z"
+  }
+}

@@ -1,0 +1,54 @@
+rules:
+  - id: wbqa-cs-taint-sql
+    mode: taint
+    languages: [csharp]
+    severity: ERROR
+    message: >
+      Entrada externa (Request.Query/Form) flui concatenada para o texto de um
+      SqlCommand — SQL injection. Use parâmetros (cmd.Parameters.AddWithValue).
+    pattern-sources:
+      - pattern: $REQ.Query[$K]
+      - pattern: $REQ.Form[$K]
+    pattern-sinks:
+      - pattern: new SqlCommand($Q + ..., ...)
+      - pattern: new SqlCommand("..." + $Q, ...)
+    metadata:
+      cwe: "CWE-89: SQL Injection"
+      category: security
+
+  - id: wbqa-cs-taint-shell
+    mode: taint
+    languages: [csharp]
+    severity: ERROR
+    message: >
+      Entrada externa flui para Process.Start — command injection. Valide contra
+      allowlist ou use argumentos totalmente controlados.
+    pattern-sources:
+      - pattern: $REQ.Query[$K]
+      - pattern: $REQ.Form[$K]
+    pattern-sinks:
+      - pattern: Process.Start(..., $ARG)
+      - pattern: Process.Start($ARG)
+    metadata:
+      cwe: "CWE-78: OS Command Injection"
+      category: security
+
+  - id: wbqa-cs-taint-path
+    mode: taint
+    languages: [csharp]
+    severity: ERROR
+    message: >
+      Entrada externa flui concatenada para um caminho de File.* — path traversal.
+      Normalize com Path.GetFileName antes de abrir.
+    pattern-sources:
+      - pattern: $REQ.Query[$K]
+      - pattern: $REQ.Form[$K]
+    pattern-sanitizers:
+      - pattern: Path.GetFileName(...)
+    pattern-sinks:
+      - pattern: File.ReadAllText($P + ...)
+      - pattern: File.ReadAllText("..." + $P)
+      - pattern: File.Open($P + ..., ...)
+    metadata:
+      cwe: "CWE-22: Path Traversal"
+      category: security

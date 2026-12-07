@@ -1,0 +1,153 @@
+# Taint rules — Python. Cobre S2 (execução dinâmica), S3 (SQL concatenado),
+# S8 (path traversal) da sweep-matrix.
+#
+# `mode: taint` é o ponto inteiro destas regras, e não é um detalhe de estilo.
+# Um `pattern` comum casa `eval($X)` e não sabe dizer se $X veio de um request ou
+# de uma constante do próprio código — é um grep com passos extras, e produz o
+# falso positivo que destrói a confiança no relatório. O taint só alerta quando o
+# dado **flui** de uma fonte externa até o sink sem passar por um sanitizador.
+#
+# A F3.5 (grep + leitura) continua existindo como fallback para quando o semgrep
+# não estiver instalado. Quando os dois rodam e concordam, a regra de merge da F4
+# sobe a confiança do achado para `high`.
+rules:
+  - id: wbqa-py-taint-eval
+    mode: taint
+    message: >-
+      Entrada externa alcança eval/exec sem sanitização (S2). O dado vem de
+      request/argv/environ e é executado como código.
+    languages: [python]
+    severity: ERROR
+    metadata:
+      cwe: "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code"
+      category: security
+      sweep_id: S2
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.args[...]
+      - pattern: request.form.get(...)
+      - pattern: request.form[...]
+      - pattern: request.values.get(...)
+      - pattern: request.get_json(...)
+      - pattern: request.json
+      - pattern: request.data
+      - pattern: request.GET.get(...)
+      - pattern: request.POST.get(...)
+      - pattern: sys.argv
+      - pattern: os.environ.get(...)
+      - pattern: os.environ[...]
+      - pattern: os.getenv(...)
+      - pattern: input(...)
+    pattern-sanitizers:
+      # Coerção numérica destrói o payload: um int não é código.
+      - pattern: int(...)
+      - pattern: float(...)
+      # Checagem por allowlist: se só valores conhecidos passam, o dado deixou de
+      # ser arbitrário.
+      - patterns:
+          - pattern: $X
+          - pattern-inside: |
+              if $X in $ALLOW:
+                  ...
+    pattern-sinks:
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: compile(...)
+
+  - id: wbqa-py-taint-sql
+    mode: taint
+    message: >-
+      Entrada externa alcança uma query SQL construída por concatenação/f-string
+      (S3). Use query parametrizada — a parametrização é o sanitizador.
+    languages: [python]
+    severity: ERROR
+    metadata:
+      cwe: "CWE-89: SQL Injection"
+      category: security
+      sweep_id: S3
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.args[...]
+      - pattern: request.form.get(...)
+      - pattern: request.form[...]
+      - pattern: request.values.get(...)
+      - pattern: request.get_json(...)
+      - pattern: request.json
+      - pattern: request.GET.get(...)
+      - pattern: request.POST.get(...)
+      - pattern: sys.argv
+      - pattern: os.environ.get(...)
+    pattern-sanitizers:
+      - pattern: int(...)
+      # Uma query parametrizada nunca interpola o dado: ele viaja como parâmetro,
+      # não como texto do comando. O sink abaixo só casa a interpolação, então a
+      # forma segura simplesmente não é um sink — mas declaramos o int() porque um
+      # id numérico coagido também é seguro.
+    pattern-sinks:
+      # Só a query construída por texto. `execute("... ?", (x,))` NÃO casa aqui —
+      # e é exatamente por isso que a forma correta não gera achado.
+      - patterns:
+          - pattern-either:
+              - pattern: $CUR.execute($QUERY, ...)
+              - pattern: $CUR.executemany($QUERY, ...)
+              - pattern: $CUR.execute($QUERY)
+          - focus-metavariable: $QUERY
+
+  - id: wbqa-py-taint-shell
+    mode: taint
+    message: >-
+      Entrada externa alcança um comando de shell (S2). Use subprocess com lista
+      de argumentos e shell=False, ou shlex.quote.
+    languages: [python]
+    severity: ERROR
+    metadata:
+      cwe: "CWE-78: OS Command Injection"
+      category: security
+      sweep_id: S2
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.form.get(...)
+      - pattern: request.values.get(...)
+      - pattern: request.get_json(...)
+      - pattern: request.GET.get(...)
+      - pattern: request.POST.get(...)
+      - pattern: sys.argv
+      - pattern: os.environ.get(...)
+      - pattern: input(...)
+    pattern-sanitizers:
+      - pattern: shlex.quote(...)
+      - pattern: int(...)
+    pattern-sinks:
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - patterns:
+          - pattern: subprocess.$FN(..., shell=True, ...)
+
+  - id: wbqa-py-taint-path
+    mode: taint
+    message: >-
+      Entrada externa alcança um caminho de arquivo (S8). Um `../../etc/passwd`
+      escapa do diretório pretendido. Use os.path.basename ou uma allowlist.
+    languages: [python]
+    severity: ERROR
+    metadata:
+      cwe: "CWE-22: Path Traversal"
+      category: security
+      sweep_id: S8
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.form.get(...)
+      - pattern: request.values.get(...)
+      - pattern: request.files[...]
+      - pattern: request.GET.get(...)
+      - pattern: request.POST.get(...)
+      - pattern: sys.argv
+    pattern-sanitizers:
+      - pattern: os.path.basename(...)
+      - pattern: secure_filename(...)
+      - pattern: werkzeug.utils.secure_filename(...)
+    pattern-sinks:
+      - pattern: open(...)
+      - pattern: pathlib.Path(...)
+      - pattern: os.remove(...)
+      - pattern: shutil.copy(...)

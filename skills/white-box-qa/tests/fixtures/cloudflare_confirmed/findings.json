@@ -1,0 +1,29 @@
+[
+  {
+    "verdict": "confirmed",
+    "fingerprint": "src-api-getuser-sqli",
+    "title": "SQL injection in getUser",
+    "description": "The id path parameter is concatenated into the SQL text sent to the database.",
+    "root_cause": "getUser builds the query by string concatenation instead of a bound parameter.",
+    "intended_behavior": "The id is passed to the database as a bound parameter.",
+    "trace": [
+      {"kind": "entrypoint", "file": "src/api.js", "line": 3, "scope": "getUser", "description": "Route handler receives req.params.id."},
+      {"kind": "sink", "file": "src/api.js", "line": 4, "scope": "getUser", "description": "The concatenated string reaches db.query."}
+    ],
+    "evidence": [{"file": "src/api.js", "line": 4, "description": "db.query receives the id concatenated into the SQL text."}],
+    "conditions": [],
+    "execution": {
+      "attacker_perspective": "An unauthenticated remote client of the HTTP route.",
+      "payloads": ["1 OR 1=1"],
+      "instructions": ["Call GET /users/1%20OR%201=1 on a local instance.", "Compare the number of rows returned with GET /users/1."],
+      "observed_result": "The response lists every user instead of one."
+    },
+    "remediation": {"strategy": "Use a parameterized query: db.query(\"SELECT * FROM users WHERE id = $1\", [req.params.id])."},
+    "severity": {
+      "likelihood": {"score": "high", "reason": "The route is reachable without authentication."},
+      "impact": {"score": "medium", "reason": "Read access to the users table."},
+      "overall_severity": "medium"
+    },
+    "confidence": {"score": "high", "reason": "The result was reproduced locally."}
+  }
+]

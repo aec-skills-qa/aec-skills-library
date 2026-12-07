@@ -1,0 +1,117 @@
+# Taint rules — JavaScript / TypeScript. Cobre S2 (execução dinâmica),
+# S3 (SQL concatenado) e S8 (path traversal) da sweep-matrix.
+#
+# Ver o cabeçalho de `python-taint.yml`: `mode: taint` é o que separa estas regras
+# de um grep. Só alerta quando o dado FLUI de uma fonte externa até o sink sem
+# passar por um sanitizador — é o que evita o falso positivo em `eval` de literal
+# e em query parametrizada.
+rules:
+  - id: wbqa-js-taint-eval
+    mode: taint
+    message: >-
+      Entrada externa alcança eval/Function sem sanitização (S2). O dado vem de
+      req/process e é executado como código.
+    languages: [javascript, typescript]
+    severity: ERROR
+    metadata:
+      cwe: "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code"
+      category: security
+      sweep_id: S2
+    pattern-sources:
+      - pattern: $REQ.query
+      - pattern: $REQ.query.$K
+      - pattern: $REQ.params
+      - pattern: $REQ.params.$K
+      - pattern: $REQ.body
+      - pattern: $REQ.body.$K
+      - pattern: $REQ.headers.$K
+      - pattern: process.argv
+      - pattern: process.env.$K
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
+      - pattern: Number(...)
+    pattern-sinks:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+
+  - id: wbqa-js-taint-sql
+    mode: taint
+    message: >-
+      Entrada externa alcança uma query SQL construída por template literal ou
+      concatenação (S3). Use placeholders — a parametrização é o sanitizador.
+    languages: [javascript, typescript]
+    severity: ERROR
+    metadata:
+      cwe: "CWE-89: SQL Injection"
+      category: security
+      sweep_id: S3
+    pattern-sources:
+      - pattern: $REQ.query
+      - pattern: $REQ.query.$K
+      - pattern: $REQ.params
+      - pattern: $REQ.params.$K
+      - pattern: $REQ.body
+      - pattern: $REQ.body.$K
+      - pattern: process.argv
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: Number(...)
+    pattern-sinks:
+      # Só o TEXTO da query. `query("... ?", [x])` passa o dado como parâmetro e
+      # não casa aqui — por isso a forma correta não gera achado.
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($SQL, ...)
+              - pattern: $DB.execute($SQL, ...)
+              - pattern: $DB.raw($SQL)
+          - focus-metavariable: $SQL
+
+  - id: wbqa-js-taint-shell
+    mode: taint
+    message: >-
+      Entrada externa alcança um comando de shell (S2). Use execFile/spawn com
+      lista de argumentos em vez de exec com string.
+    languages: [javascript, typescript]
+    severity: ERROR
+    metadata:
+      cwe: "CWE-78: OS Command Injection"
+      category: security
+      sweep_id: S2
+    pattern-sources:
+      - pattern: $REQ.query
+      - pattern: $REQ.query.$K
+      - pattern: $REQ.params.$K
+      - pattern: $REQ.body
+      - pattern: $REQ.body.$K
+      - pattern: process.argv
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: Number(...)
+    pattern-sinks:
+      - pattern: $CP.exec(...)
+      - pattern: $CP.execSync(...)
+
+  - id: wbqa-js-taint-path
+    mode: taint
+    message: >-
+      Entrada externa alcança um caminho de arquivo (S8). Um `../../etc/passwd`
+      escapa do diretório pretendido. Use path.basename ou uma allowlist.
+    languages: [javascript, typescript]
+    severity: ERROR
+    metadata:
+      cwe: "CWE-22: Path Traversal"
+      category: security
+      sweep_id: S8
+    pattern-sources:
+      - pattern: $REQ.query
+      - pattern: $REQ.query.$K
+      - pattern: $REQ.params.$K
+      - pattern: $REQ.body.$K
+    pattern-sanitizers:
+      - pattern: path.basename(...)
+    pattern-sinks:
+      - pattern: fs.readFile(...)
+      - pattern: fs.readFileSync(...)
+      - pattern: fs.writeFileSync(...)
+      - pattern: fs.createReadStream(...)
