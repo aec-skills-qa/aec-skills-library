@@ -88,10 +88,10 @@ def test_self_assess_cobertura_zero_sem_producao():
 
 def test_projeto_dentro_de_pasta_test_nao_vira_teste():
     import _report_data as rd
-    files = {"files": [{"path": "C:/Users/x/test/app/src/a.ts"}, {"path": "C:/Users/x/test/app/test/b.spec.ts"}]}
-    rel = rd._coverage_files(files, "C:/Users/x/test/app")
+    files = {"files": [{"path": "D:/work/x/test/app/src/a.ts"}, {"path": "D:/work/x/test/app/test/b.spec.ts"}]}
+    rel = rd._coverage_files(files, "D:/work/x/test/app")
     assert rel == ["src/a.ts", "test/b.spec.ts"], rel
-    assert rd._coverage_files({"files": [{"path": "/elsewhere/z.ts"}]}, "C:/Users/x/test/app") == ["/elsewhere/z.ts"]
+    assert rd._coverage_files({"files": [{"path": "/elsewhere/z.ts"}]}, "D:/work/x/test/app") == ["/elsewhere/z.ts"]
 
 
 def test_is_test_path_sem_full_match():
